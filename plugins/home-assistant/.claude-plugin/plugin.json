@@ -1,0 +1,44 @@
+{
+  "name": "home-assistant",
+  "version": "0.1.0",
+  "description": "Plan and build Home Assistant automations and manage entities over MCP, through a Cloudflare Tunnel with Access. Every change is planned as a diff and needs your approval before it is applied.",
+  "author": {
+    "name": "[your name]"
+  },
+  "keywords": [
+    "home-assistant",
+    "mcp",
+    "cloudflare",
+    "automation",
+    "smart-home"
+  ],
+  "license": "MIT",
+  "userConfig": {
+    "ha_url": {
+      "type": "string",
+      "title": "Home Assistant URL",
+      "description": "Public Cloudflare hostname of Home Assistant, e.g. https://ha.example.com (no trailing slash)",
+      "required": true
+    },
+    "ha_token": {
+      "type": "string",
+      "title": "Home Assistant long-lived access token",
+      "description": "Create it in Home Assistant: Profile > Security > Long-lived access tokens",
+      "sensitive": true,
+      "required": true
+    },
+    "cf_access_client_id": {
+      "type": "string",
+      "title": "Cloudflare Access client ID (optional)",
+      "description": "Service token client ID, if the hostname is protected by Cloudflare Access. Leave blank for a tunnel without Access.",
+      "default": ""
+    },
+    "cf_access_client_secret": {
+      "type": "string",
+      "title": "Cloudflare Access client secret (optional)",
+      "description": "Service token client secret that goes with the client ID",
+      "sensitive": true,
+      "default": ""
+    }
+  }
+}

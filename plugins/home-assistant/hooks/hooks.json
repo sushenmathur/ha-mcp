@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__plugin_home-assistant_ha__ha_apply_change",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/confirm-ha-write.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

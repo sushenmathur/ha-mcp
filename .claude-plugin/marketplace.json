@@ -1,0 +1,15 @@
+{
+  "name": "ha-local",
+  "description": "Local marketplace for the Home Assistant plugin for Claude Code.",
+  "owner": {
+    "name": "[your name]"
+  },
+  "plugins": [
+    {
+      "name": "home-assistant",
+      "source": "./plugins/home-assistant",
+      "description": "Plan and build Home Assistant automations and manage entities over MCP, through Cloudflare.",
+      "version": "0.1.0"
+    }
+  ]
+}
