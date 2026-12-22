@@ -40,7 +40,7 @@ Then ask plainly: "Apply this change to Home Assistant?" Wait for a clear yes. I
 
 ## 5. Apply
 
-Call `ha_apply_change(change_id)`. Claude Code will also show a permission prompt for this; that is expected. If it says the target changed since the plan, fetch it again, re-plan, and show the new diff.
+Call `ha_apply_change(change_id)`. The Home Assistant server then shows the user its own confirmation dialog with the change and diff, and Claude Code may also show a permission prompt; both are expected. Tell the user to approve within about 90 seconds. If the result says `applied: false`, the user declined in the dialog: nothing changed and the plan is discarded, so ask what to change. If it says the target changed since the plan, fetch it again, re-plan, and show the new diff.
 
 ## 6. Verify
 

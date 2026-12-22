@@ -1,10 +1,12 @@
+from pathlib import Path
+
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
 from conftest import CF_ID, CF_SECRET, call
 from ha_mcp.automation import AutomationConfigError, normalise
 from ha_mcp.changes import ChangeError, ChangeStore
-from ha_mcp.config import ConfigError, Settings
+from ha_mcp.config import ConfigError, ServerSettings, Settings
 
 
 NEW_AUTOMATION = """
@@ -27,14 +29,15 @@ mode: restart
 
 # ------------------------------------------------------------------ settings
 
-def test_settings_require_url_and_token():
+def test_settings_require_url_and_token(tmp_path):
     with pytest.raises(ConfigError, match="HA_URL, HA_TOKEN"):
-        Settings.from_env({})
+        Settings.from_env({}, options_path=tmp_path / "none.json")
 
 
 def test_settings_treat_unexpanded_placeholder_as_unset():
     with pytest.raises(ConfigError, match="HA_TOKEN"):
-        Settings.from_env({"HA_URL": "https://ha.example.com", "HA_TOKEN": "${user_config.ha_token}"})
+        Settings.from_env({"HA_URL": "https://ha.example.com", "HA_TOKEN": "${user_config.ha_token}"},
+                          options_path=Path("/nonexistent"))
 
 
 def test_settings_need_both_cloudflare_values():
@@ -132,7 +135,7 @@ async def test_change_is_single_use(env):
     plan = await call(mcp, "ha_plan_automation_upsert", config=NEW_AUTOMATION)
     await call(mcp, "ha_apply_change", change_id=plan["change_id"])
     with pytest.raises(ToolError, match="No pending change"):
-        await mcp.call_tool("ha_apply_change", {"change_id": plan["change_id"]})
+        await call(mcp, "ha_apply_change", change_id=plan["change_id"])
 
 
 async def test_apply_refuses_when_target_changed_since_plan(env):
@@ -144,7 +147,7 @@ async def test_apply_refuses_when_target_changed_since_plan(env):
     assert "-- action: light.turn_on" in plan["diff"]
     fake.automations["porch_light"]["alias"] = "Edited in the UI meanwhile"
     with pytest.raises(ToolError, match="changed in Home Assistant"):
-        await mcp.call_tool("ha_apply_change", {"change_id": plan["change_id"]})
+        await call(mcp, "ha_apply_change", change_id=plan["change_id"])
     assert fake.automations["porch_light"]["actions"][0]["action"] == "light.turn_on"
 
 
@@ -249,3 +252,69 @@ async def test_cloudflare_login_redirect_is_explained():
     with pytest.raises(HAError, match="Cloudflare Access redirected"):
         await c.get("/api/config")
     await c.aclose()
+
+
+# ------------------------------------------------- add-on and HTTP settings
+
+def test_supervisor_mode_when_running_as_addon(tmp_path):
+    opts = tmp_path / "options.json"
+    opts.write_text('{"ha_url": "", "ha_token": "", "mcp_api_key": "k"}')
+    s = Settings.from_env({"SUPERVISOR_TOKEN": "sup"}, options_path=opts)
+    assert s.via_supervisor and s.url == "http://supervisor/core"
+    assert s.ws_url == "ws://supervisor/core/websocket"
+
+
+def test_addon_options_override_supervisor(tmp_path):
+    opts = tmp_path / "options.json"
+    opts.write_text('{"ha_url": "http://homeassistant:8123", "ha_token": "llat"}')
+    s = Settings.from_env({"SUPERVISOR_TOKEN": "sup"}, options_path=opts)
+    assert not s.via_supervisor and s.token == "llat"
+    assert s.ws_url == "ws://homeassistant:8123/api/websocket"
+
+
+def test_http_requires_long_api_key(tmp_path):
+    none = tmp_path / "none.json"
+    with pytest.raises(ConfigError, match="at least 32"):
+        ServerSettings.from_env({"MCP_TRANSPORT": "http", "MCP_API_KEY": "short"}, options_path=none)
+    srv = ServerSettings.from_env({"MCP_TRANSPORT": "http", "MCP_API_KEY": "x" * 40}, options_path=none)
+    assert srv.port == 8099 and srv.require_confirmation is True
+
+
+def test_confirmation_option_from_addon(tmp_path):
+    opts = tmp_path / "options.json"
+    opts.write_text('{"require_confirmation": false, "mcp_api_key": "' + "y" * 40 + '"}')
+    srv = ServerSettings.from_env({"MCP_TRANSPORT": "http"}, options_path=opts)
+    assert srv.require_confirmation is False
+
+
+# ------------------------------------------------ confirmation (elicitation)
+
+async def test_apply_asks_user_and_shows_diff(env):
+    mcp, fake, _ = env
+    plan = await call(mcp, "ha_plan_automation_upsert", config=NEW_AUTOMATION)
+    await call(mcp, "ha_apply_change", change_id=plan["change_id"])
+    assert len(fake.elicit_messages) == 1
+    assert plan["change_id"] in fake.elicit_messages[0]
+    assert "+alias: Hallway motion light" in fake.elicit_messages[0]
+
+
+@pytest.mark.parametrize("answer", [("accept", False), ("decline", False), ("cancel", False)])
+async def test_declined_confirmation_changes_nothing(env, answer):
+    mcp, fake, store = env
+    plan = await call(mcp, "ha_plan_service_call", domain="light", service="turn_on",
+                      target={"entity_id": "light.porch"})
+    fake.elicit = answer
+    result = await call(mcp, "ha_apply_change", change_id=plan["change_id"])
+    assert result["applied"] is False
+    assert fake.service_calls == []
+    assert store.list() == []  # plan discarded
+
+
+async def test_client_without_dialogs_is_refused(env):
+    mcp, fake, _ = env
+    plan = await call(mcp, "ha_plan_service_call", domain="light", service="turn_on",
+                      target={"entity_id": "light.porch"})
+    fake.elicit = None
+    with pytest.raises(ToolError, match="cannot show confirmation dialogs"):
+        await call(mcp, "ha_apply_change", change_id=plan["change_id"])
+    assert fake.service_calls == []

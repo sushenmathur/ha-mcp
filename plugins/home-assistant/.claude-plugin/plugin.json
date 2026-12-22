@@ -1,41 +1,35 @@
 {
   "name": "home-assistant",
-  "version": "0.1.0",
-  "description": "Plan and build Home Assistant automations and manage entities over MCP, through a Cloudflare Tunnel with Access. Every change is planned as a diff and needs your approval before it is applied.",
+  "version": "0.2.0",
+  "description": "Plan and build Home Assistant automations and manage entities through a remote MCP server (Home Assistant add-on) behind Cloudflare. Every change is planned as a diff and needs your approval before it is applied.",
   "author": {
-    "name": "[your name]"
+    "name": "Sushen Mathur"
   },
-  "keywords": [
-    "home-assistant",
-    "mcp",
-    "cloudflare",
-    "automation",
-    "smart-home"
-  ],
+  "keywords": ["home-assistant", "mcp", "cloudflare", "automation", "smart-home"],
   "license": "MIT",
   "userConfig": {
-    "ha_url": {
+    "mcp_url": {
       "type": "string",
-      "title": "Home Assistant URL",
-      "description": "Public Cloudflare hostname of Home Assistant, e.g. https://ha.example.com (no trailing slash)",
+      "title": "MCP server URL",
+      "description": "Public URL of the add-on's MCP endpoint, ending in /mcp, e.g. https://ha-mcp.example.com/mcp",
       "required": true
     },
-    "ha_token": {
+    "mcp_api_key": {
       "type": "string",
-      "title": "Home Assistant long-lived access token",
-      "description": "Create it in Home Assistant: Profile > Security > Long-lived access tokens",
+      "title": "MCP API key",
+      "description": "The mcp_api_key you set in the add-on's configuration",
       "sensitive": true,
       "required": true
     },
     "cf_access_client_id": {
       "type": "string",
-      "title": "Cloudflare Access client ID (optional)",
-      "description": "Service token client ID, if the hostname is protected by Cloudflare Access. Leave blank for a tunnel without Access.",
+      "title": "Cloudflare Access client ID",
+      "description": "Service token client ID for the Access application in front of the MCP hostname. Leave blank only if you have no Access application.",
       "default": ""
     },
     "cf_access_client_secret": {
       "type": "string",
-      "title": "Cloudflare Access client secret (optional)",
+      "title": "Cloudflare Access client secret",
       "description": "Service token client secret that goes with the client ID",
       "sensitive": true,
       "default": ""

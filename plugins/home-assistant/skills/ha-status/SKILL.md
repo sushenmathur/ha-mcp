@@ -1,22 +1,24 @@
 ---
 name: ha-status
-description: Check the plugin's connection to Home Assistant through Cloudflare and troubleshoot setup problems (token, Cloudflare Access, tunnel, WebSocket). Use when Home Assistant tools fail, after first install, or when the user asks whether Home Assistant is connected.
+description: Check the plugin's connection to the Home Assistant MCP add-on through Cloudflare and troubleshoot setup problems (MCP URL, API key, Cloudflare Access, tunnel, add-on). Use when Home Assistant tools fail or are missing, after first install, or when the user asks whether Home Assistant is connected.
 ---
 
 # Home Assistant connection check
 
-1. Call `ha_status`. If it works, report the version, location, time zone and whether Cloudflare Access is in use, then call `ha_list_areas` to confirm the WebSocket API also works (registry and area tools need it).
-2. If a call fails, match the error:
+The plugin connects Claude Code to a remote MCP server running as a Home Assistant add-on, published through a Cloudflare Tunnel at its own hostname (for example `https://ha-mcp.example.com/mcp`).
 
-| Error says | Likely cause | Fix |
+1. If the `ha_*` tools are not available at all, the MCP connection failed. Ask the user to run `/mcp` and look at `plugin:home-assistant:ha`; its status and error point to the cause in the table below.
+2. Call `ha_status`. If it works, report the Home Assistant version, location, time zone and the `confirmation` mode, then call `ha_list_areas` to confirm the WebSocket API works too.
+3. Match any error:
+
+| Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Missing Home Assistant settings | Plugin options not set | `/plugin configure home-assistant@ha-local`, then restart Claude Code |
-| Cloudflare Access redirected to its login page | No or wrong service token, or the Access app has no Service Auth policy | Check the client ID/secret; add a policy with action **Service Auth** that includes the token |
-| Cloudflare blocked the request (HTML 403) | WAF rule, Bot Fight Mode or country block | Add a WAF skip rule for the HA hostname or the service token |
-| Cloudflare could not reach Home Assistant (502/530 etc.) | Tunnel down or wrong origin | Check the cloudflared add-on/container and the tunnel's public hostname → `http://homeassistant:8123` |
-| HTTP 400 from Home Assistant on every request | HA rejects the proxy | Add `use_x_forwarded_for: true` and the tunnel's IP range to `trusted_proxies` under `http:` in configuration.yaml |
-| rejected the access token | Token revoked or mistyped | Create a new long-lived token and reconfigure |
-| Cloudflare refused the WebSocket connection | WebSockets off, or Access blocks the upgrade | Enable WebSockets in the Cloudflare zone's Network settings; check the Access policy |
-| `uv` not found / server fails to start | uv not installed | Install uv (see README) and restart Claude Code |
+| `/mcp` shows 401 / "invalid or missing API key" | Plugin API key differs from the add-on's `mcp_api_key` | `/plugin configure home-assistant@ha-local`, re-enter the key, restart Claude Code |
+| `/mcp` shows 302/403, or an HTML login page | Cloudflare Access blocked it | Check the service token ID/secret and that the Access application for the MCP hostname has a **Service Auth** policy including that token |
+| `/mcp` shows 502/530 or connection failure | Tunnel route or add-on down | Check the add-on is running (its log says "listening on 0.0.0.0:8099/mcp") and the tunnel's public hostname points to the add-on's hostname on port 8099 |
+| 404 | URL missing `/mcp` | Set the MCP URL to end in `/mcp` |
+| `ha_status` says it cannot reach Home Assistant | Add-on can't talk to Core | Restart the add-on; check the add-on log |
+| "cannot show confirmation dialogs" on apply | Client without MCP elicitation | Use Claude Code (terminal); other clients can't approve changes |
+| Apply timed out | The confirmation dialog was left open over ~90 seconds | Run `ha_list_pending_changes`; plan again if needed and approve promptly |
 
-Never ask the user to paste their token or secret into the chat. They are set only through `/plugin configure`.
+Never ask the user to paste the API key, token or Cloudflare secret into the chat. They are set only through `/plugin configure` and the add-on's Configuration tab.

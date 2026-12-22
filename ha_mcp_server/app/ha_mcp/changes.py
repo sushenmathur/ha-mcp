@@ -132,6 +132,16 @@ class ChangeStore:
         self._purge()
         return sorted(self._pending.values(), key=lambda c: c.created_at)
 
+    def get(self, change_id: str) -> PendingChange:
+        self._purge()
+        change = self._pending.get(change_id)
+        if change is None:
+            raise ChangeError(
+                f"No pending change '{change_id}'. It may have expired, been applied or been "
+                "cancelled. Plan the change again."
+            )
+        return change
+
     def cancel(self, change_id: str) -> bool:
         return self._pending.pop(change_id, None) is not None
 

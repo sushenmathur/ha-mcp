@@ -1,15 +1,12 @@
 {
   "mcpServers": {
     "ha": {
-      "command": "uv",
-      "args": ["run", "--quiet", "--script", "${CLAUDE_PLUGIN_ROOT}/server/server.py"],
-      "env": {
-        "HA_URL": "${user_config.ha_url}",
-        "HA_TOKEN": "${user_config.ha_token}",
-        "CF_ACCESS_CLIENT_ID": "${user_config.cf_access_client_id}",
-        "CF_ACCESS_CLIENT_SECRET": "${user_config.cf_access_client_secret}",
-        "HA_VERIFY_SSL": "${HA_VERIFY_SSL:-true}",
-        "HA_TIMEOUT": "${HA_TIMEOUT:-20}"
+      "type": "http",
+      "url": "${user_config.mcp_url}",
+      "headers": {
+        "Authorization": "Bearer ${user_config.mcp_api_key}",
+        "CF-Access-Client-Id": "${user_config.cf_access_client_id}",
+        "CF-Access-Client-Secret": "${user_config.cf_access_client_secret}"
       }
     }
   }

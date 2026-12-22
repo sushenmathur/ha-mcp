@@ -2,8 +2,8 @@
 
 Read tools run freely. Every write is a two-step flow:
   1. an ``ha_plan_*`` tool computes and shows the diff, returning a ``change_id``;
-  2. ``ha_apply_change(change_id)`` performs it. The plugin hook forces a user permission
-     prompt on this tool, and the server refuses if the target changed since the plan.
+  2. ``ha_apply_change(change_id)`` performs it, after the server asks the user to confirm
+     through an MCP elicitation dialog. It refuses if the target changed since the plan.
 """
 
 from __future__ import annotations
@@ -11,12 +11,14 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
+from mcp.types import ClientCapabilities, ElicitationCapability
+from pydantic import BaseModel, Field
 
 from .automation import AutomationConfigError, normalise, slugify
 from .changes import ChangeError, ChangeStore, to_yaml, unified_diff
 from .client import HAClient, HAError, NotFound
-from .config import ConfigError, Settings
+from .config import ConfigError, ServerSettings, Settings
 
 INSTRUCTIONS = """\
 Home Assistant tools. Reading is safe. Changing anything is a two-step flow:
@@ -60,12 +62,33 @@ def _entity_row(state: dict[str, Any] | None, reg: dict[str, Any] | None, areas:
     }
 
 
+class Approval(BaseModel):
+    approve: bool = Field(
+        default=False,
+        title="Apply this change",
+        description="Tick to apply the change shown above to Home Assistant.",
+    )
+
+
+ELICIT_DIFF_LIMIT = 3500
+
+
+def _client_can_elicit(ctx: Context | None) -> bool:
+    try:
+        session = ctx.session  # raises if there is no active request
+    except (AttributeError, ValueError):
+        return False
+    return session.check_client_capability(ClientCapabilities(elicitation=ElicitationCapability()))
+
+
 def create_server(
     settings: Settings | None = None,
     client: HAClient | None = None,
     store: ChangeStore | None = None,
+    server_settings: ServerSettings | None = None,
 ) -> FastMCP:
-    mcp = FastMCP("home-assistant", instructions=INSTRUCTIONS, log_level="WARNING")
+    srv = server_settings or ServerSettings()
+    mcp = FastMCP("home-assistant", instructions=INSTRUCTIONS, log_level=srv.log_level)
     changes = store or ChangeStore()
     state: dict[str, Any] = {"client": client, "settings": settings}
 
@@ -142,6 +165,10 @@ def create_server(
         return {
             "connected": True,
             "via_cloudflare_access": ha().settings.uses_cloudflare_access,
+            "via_supervisor": ha().settings.via_supervisor,
+            "confirmation": "server asks the user before every change"
+            if srv.require_confirmation
+            else "relies on the Claude Code permission prompt",
             "version": cfg.get("version"),
             "location_name": cfg.get("location_name"),
             "time_zone": cfg.get("time_zone"),
@@ -479,9 +506,35 @@ def create_server(
 
     @mcp.tool()
     @guard
-    async def ha_apply_change(change_id: str) -> dict:
+    async def ha_apply_change(change_id: str, ctx: Context) -> dict:
         """Apply ONE previously planned change. Call this only after the user has seen the plan's
-        diff and explicitly approved this change_id. Refuses if the target changed since the plan."""
+        diff and explicitly approved this change_id. The server then asks the user directly to
+        confirm (a dialog in Claude Code); if they decline, nothing is changed and the plan is
+        discarded. Refuses if the target changed since the plan."""
+        change = changes.get(change_id)
+        if srv.require_confirmation:
+            if not _client_can_elicit(ctx):
+                raise ChangeError(
+                    "This client cannot show confirmation dialogs (MCP elicitation), and the server "
+                    "requires one before any change. Use Claude Code, or set require_confirmation "
+                    "to false in the add-on options."
+                )
+            diff = change.diff
+            if len(diff) > ELICIT_DIFF_LIMIT:
+                diff = diff[:ELICIT_DIFF_LIMIT] + "\n... (diff truncated; full diff was shown in the plan)"
+            warnings = "".join(f"\n! {w}" for w in change.warnings)
+            answer = await ctx.elicit(
+                message=f"Home Assistant change {change.change_id}\n{change.summary}{warnings}\n\n{diff}",
+                schema=Approval,
+            )
+            if answer.action != "accept" or not answer.data.approve:
+                changes.cancel(change_id)
+                return {
+                    "applied": False,
+                    "change_id": change_id,
+                    "reason": "The user did not approve the change in the confirmation dialog. "
+                    "Nothing was changed and the plan was discarded.",
+                }
         change, result = await changes.apply(change_id)
         return {"applied": True, "change_id": change.change_id, "summary": change.summary, "result": result}
 

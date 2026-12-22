@@ -9,9 +9,12 @@ from pathlib import Path
 import httpx
 import pytest
 import pytest_asyncio
+from mcp.server.fastmcp.exceptions import ToolError
+from mcp.shared.memory import create_connected_server_and_client_session
+from mcp.types import ElicitResult
 from websockets.asyncio.server import serve
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 from ha_mcp.changes import ChangeStore  # noqa: E402
 from ha_mcp.client import HAClient  # noqa: E402
@@ -50,6 +53,8 @@ class FakeHA:
         self.devices = [{"id": "dev1", "name": "Hue bulb", "name_by_user": None, "area_id": "porch"}]
         self.service_calls: list[tuple[str, str, dict]] = []
         self.seen_headers: list[dict] = []
+        self.elicit: tuple[str, bool] | None = ("accept", True)
+        self.elicit_messages: list[str] = []
 
     # ------------------------------------------------------------- REST
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -146,20 +151,37 @@ async def env(fake):
         client = HAClient(settings, transport=httpx.MockTransport(fake.handle))
         store = ChangeStore()
         mcp = create_server(settings=settings, client=client, store=store)
+        mcp._fake = fake
+        mcp._fake_client = client
         yield mcp, fake, store
         await client.aclose()
 
 
+async def _elicit(fake, context, params):
+    fake.elicit_messages.append(params.message)
+    action, approve = fake.elicit
+    if action == "accept":
+        return ElicitResult(action="accept", content={"approve": approve})
+    return ElicitResult(action=action)
+
+
 async def call(mcp, _tool: str, /, **args):
-    """Call an MCP tool and return its structured (or parsed text) result."""
-    result = await mcp.call_tool(_tool, args)
-    if isinstance(result, tuple):  # (content, structured)
-        content, structured = result
-        if structured is not None:
-            # Non-dict returns are wrapped as {"result": value}.
-            return structured["result"] if set(structured) == {"result"} else structured
-        result = content
-    text = result[0].text
+    """Call a tool through a real MCP client session (in memory) and return its result.
+
+    The client answers confirmation dialogs according to ``mcp._fake.elicit``; set
+    ``mcp._fake.elicit = None`` to simulate a client without elicitation support.
+    """
+    fake = mcp._fake
+    callback = None if fake.elicit is None else (lambda ctx, params: _elicit(fake, ctx, params))
+    async with create_connected_server_and_client_session(mcp, elicitation_callback=callback) as session:
+        result = await session.call_tool(_tool, args)
+    text = result.content[0].text if result.content else ""
+    if result.isError:
+        raise ToolError(text)
+    structured = result.structuredContent
+    if structured is not None:
+        # Non-dict returns are wrapped as {"result": value}.
+        return structured["result"] if set(structured) == {"result"} else structured
     try:
         return json.loads(text)
     except ValueError:
