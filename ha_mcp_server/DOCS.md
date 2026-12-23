@@ -42,7 +42,7 @@ Home Assistant MCP server listening on 0.0.0.0:8099/mcp (Home Assistant via Supe
 
 The server listens on port **8099**, path **`/mcp`**. `GET /health` answers without the key, for health checks.
 
-- **Cloudflared add-on** (recommended): point a public hostname at this add-on's hostname on the internal network, e.g. `http://local-ha-mcp-server:8099`. The host port does not need to be opened.
+- **Cloudflared add-on** (recommended): point a public hostname at this add-on's **Hostname** (shown on its Info tab, e.g. `http://d05a33d7-ha-mcp-server:8099`; `local-ha-mcp-server` if installed as a local add-on). The host port does not need to be opened.
 - **cloudflared somewhere else**: open port 8099 in this add-on's *Network* section and point the tunnel at `http://<home-assistant-ip>:8099`.
 
 Always put a **Cloudflare Access** application with a **Service Auth** policy in front of the hostname. The API key is a second, independent lock, not a replacement for Access.

@@ -64,15 +64,17 @@ You'll need:
 
 ### 1. Install the add-on
 
-The repository is private, so Home Assistant can't download it directly. Copy the add-on in as a **local add-on**:
+1. In Home Assistant, go to **Settings → Add-ons → Add-on Store**.
+2. Open the **⋮** menu (top right), choose **Repositories**, add `https://github.com/sushenmathur/ha-mcp` and click **Add**, then **Close**.
+3. Refresh the page. **MCP Server for Claude Code** appears in its own section near the bottom. Open it and click **Install**. The image builds on your Home Assistant, which takes a few minutes.
+4. On the add-on's **Info** tab, note its **Hostname** (for this repository it should be `d05a33d7-ha-mcp-server`). The tunnel points at it in step 3.
 
-1. In Home Assistant, install the **Samba share** add-on (or **Terminal & SSH**), if you don't have one.
-2. On GitHub, open this repository and use **Code → Download ZIP**. Extract it.
-3. Copy the **`ha_mcp_server`** folder into the **`addons`** share, so you have `\\homeassistant.local\addons\ha_mcp_server\config.yaml`.
-4. Go to **Settings → Add-ons → Add-on Store**, open the **⋮** menu and choose **Check for updates**. **MCP Server for Claude Code** appears under **Local add-ons**.
-5. Open it and click **Install**. The image builds on your Home Assistant, which takes a few minutes.
+Updates show up in the Add-on Store like any other add-on.
 
-To update later, copy the new `ha_mcp_server` folder over the old one, check for updates again, then click **Update** or **Rebuild**.
+<details><summary>Alternative: install as a local add-on (for a private fork)</summary>
+
+Copy the `ha_mcp_server` folder into the `addons` share (Samba share or Terminal & SSH add-on), then **Add-on Store → ⋮ → Check for updates** and install it from **Local add-ons**. Its hostname is then `local-ha-mcp-server`.
+</details>
 
 ### 2. Configure the add-on
 
@@ -94,10 +96,10 @@ Use a **separate hostname** for the MCP server, for example `ha-mcp.example.com`
   ```yaml
   additional_hosts:
     - hostname: ha-mcp.example.com
-      service: http://local-ha-mcp-server:8099
+      service: http://d05a33d7-ha-mcp-server:8099   # the add-on's Hostname from step 1
   ```
   Restart the Cloudflared add-on.
-- **Tunnel managed in the Cloudflare dashboard:** go to **Zero Trust → Networks → Tunnels**, open your tunnel, then **Public hostnames → Add**. Use subdomain `ha-mcp`, your domain, type `HTTP`, URL `local-ha-mcp-server:8099`. If cloudflared does *not* run as a Home Assistant add-on, open port 8099 in the add-on's **Network** settings and use `<home-assistant-ip>:8099` instead.
+- **Tunnel managed in the Cloudflare dashboard:** go to **Zero Trust → Networks → Tunnels**, open your tunnel, then **Public hostnames → Add**. Use subdomain `ha-mcp`, your domain, type `HTTP`, URL `d05a33d7-ha-mcp-server:8099` (the add-on's Hostname from step 1). If cloudflared does *not* run as a Home Assistant add-on, open port 8099 in the add-on's **Network** settings and use `<home-assistant-ip>:8099` instead.
 
 **Cloudflare Access** (required: this endpoint can control your home)
 
@@ -173,7 +175,7 @@ Run `/home-assistant:ha-status`. It maps each error to a fix. The common ones:
 
 - **401 in `/mcp`**: the plugin's API key doesn't match the add-on's.
 - **302/403 or HTML**: Cloudflare Access is blocking the request; check the service token and the Service Auth policy.
-- **502/530**: the tunnel can't reach the add-on; check the hostname `local-ha-mcp-server:8099` and that the add-on is running.
+- **502/530**: the tunnel can't reach the add-on; check the tunnel uses the add-on's Hostname from its Info tab, port 8099, and that the add-on is running.
 - **404**: the MCP URL must end in `/mcp`.
 - **Apply timed out**: answer the confirmation dialog within about 90 seconds.
 
