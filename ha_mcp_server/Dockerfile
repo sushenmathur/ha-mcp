@@ -1,5 +1,7 @@
-ARG BUILD_FROM=python:3.12-slim
-FROM ${BUILD_FROM}
+# Pinned base image: newer Supervisor versions ignore build.yaml and pass their own
+# BUILD_FROM (an Alpine image without Python), so it is deliberately not used here.
+# python:3.12-slim is multi-arch (amd64, aarch64, armv7).
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
