@@ -149,6 +149,63 @@ Restart Claude Code. Run `/mcp` and check that `plugin:home-assistant:ha` is **c
 
 Ask Claude: *"Plan renaming one unimportant entity, show me the diff, then apply it."* You should see the add-on's confirmation dialog. Decline once to check that nothing changes, then try again and approve.
 
+### 7. Fewer permission prompts (optional)
+
+By default Claude Code asks before every MCP tool call, including reads. Reads and plans never change Home Assistant, so you can allow them. Keep `ha_apply_change` off the list: it is the only tool that writes, and it should keep its permission prompt as well as the add-on's Approve dialog.
+
+Add these rules to `permissions.allow` in `~/.claude/settings.json` (Windows: `%USERPROFILE%\.claude\settings.json`):
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "mcp__plugin_home-assistant_ha__ha_status",
+      "mcp__plugin_home-assistant_ha__ha_search_entities",
+      "mcp__plugin_home-assistant_ha__ha_get_entity",
+      "mcp__plugin_home-assistant_ha__ha_list_areas",
+      "mcp__plugin_home-assistant_ha__ha_list_services",
+      "mcp__plugin_home-assistant_ha__ha_list_automations",
+      "mcp__plugin_home-assistant_ha__ha_get_automation",
+      "mcp__plugin_home-assistant_ha__ha_get_history",
+      "mcp__plugin_home-assistant_ha__ha_render_template",
+      "mcp__plugin_home-assistant_ha__ha_check_config",
+      "mcp__plugin_home-assistant_ha__ha_plan_automation_upsert",
+      "mcp__plugin_home-assistant_ha__ha_plan_automation_delete",
+      "mcp__plugin_home-assistant_ha__ha_plan_entity_update",
+      "mcp__plugin_home-assistant_ha__ha_plan_service_call",
+      "mcp__plugin_home-assistant_ha__ha_list_pending_changes",
+      "mcp__plugin_home-assistant_ha__ha_cancel_change"
+    ]
+  }
+}
+```
+
+If the file already has settings, merge the rules into its existing `permissions.allow` list. On macOS or Linux this command does the merge for you and backs up the file first:
+
+```bash
+cp ~/.claude/settings.json ~/.claude/settings.json.bak 2>/dev/null; python3 - <<'EOF'
+import json, pathlib
+p = pathlib.Path.home() / ".claude" / "settings.json"
+s = json.loads(p.read_text()) if p.exists() else {}
+tools = ["ha_status", "ha_search_entities", "ha_get_entity", "ha_list_areas",
+         "ha_list_services", "ha_list_automations", "ha_get_automation",
+         "ha_get_history", "ha_render_template", "ha_check_config",
+         "ha_plan_automation_upsert", "ha_plan_automation_delete",
+         "ha_plan_entity_update", "ha_plan_service_call",
+         "ha_list_pending_changes", "ha_cancel_change"]
+allow = s.setdefault("permissions", {}).setdefault("allow", [])
+for t in tools:
+    rule = f"mcp__plugin_home-assistant_ha__{t}"
+    if rule not in allow:
+        allow.append(rule)
+p.parent.mkdir(exist_ok=True)
+p.write_text(json.dumps(s, indent=2) + "\n")
+print("Done. Allow rules now:", len(allow))
+EOF
+```
+
+Restart Claude Code afterwards. You can also pick **Yes, and don't ask again** at each prompt, which allows one tool at a time.
+
 ## Running without add-ons
 
 For Home Assistant Container or Core, run the server as a container beside Home Assistant:
